@@ -13,9 +13,14 @@
     "prepublishOnly": "npm run build",
     "prepare": "husky",
     "lint": "biome check .",
+    "pretypecheck": "npm run prisma:generate",
+    "typecheck": "tsc --noEmit -p tsconfig.test.json",
     "format": "biome check --write .",
+    "prisma:generate": "prisma generate",
+    "pretest": "npm run prisma:generate",
     "test": "vitest run",
     "test:watch": "vitest",
+    "pretest:coverage": "npm run prisma:generate",
     "test:coverage": "vitest run --coverage"
   },
   "files": [
@@ -30,8 +35,10 @@
   },
   "devDependencies": {
     "@biomejs/biome": "^2.6.4",
+    "@electric-sql/pglite": "^0.6.3",
     "@vitest/coverage-v8": "5.0.5",
     "husky": "^9.1.7",
+    "pglite-prisma-adapter": "^0.7.2",
     "typescript": "^7.0.2",
     "vitest": "5.0.5"
   }

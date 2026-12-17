@@ -10,15 +10,12 @@
 import type { NotificationFilter } from 'vintasend';
 import { beforeEach, describe, expect, it, type Mocked, vi } from 'vitest';
 
-import { PrismaNotificationBackendFactory } from '../index';
-import type {
-  NotificationPrismaClientInterface,
-  PrismaNotificationBackend,
-} from '../prisma-notification-backend';
-import { NotificationStatusEnum, NotificationTypeEnum } from '../prisma-notification-backend';
+import { PrismaNotificationBackendFactory } from '../index.js';
+import { NotificationStatusEnum, NotificationTypeEnum } from '../prisma-notification-backend.js';
+import type { MockBackend, MockPrismaClient } from './support/mock-client.js';
 
-let prisma: Mocked<NotificationPrismaClientInterface<string, string>>;
-let backend: PrismaNotificationBackend<typeof prisma, any>;
+let prisma: Mocked<MockPrismaClient>;
+let backend: MockBackend<typeof prisma>;
 
 const storedNotification = {
   id: '1',
@@ -76,7 +73,7 @@ beforeEach(() => {
       delete: vi.fn(),
       deleteMany: vi.fn(),
     },
-  } as unknown as Mocked<NotificationPrismaClientInterface<string, string>>;
+  } as unknown as Mocked<MockPrismaClient>;
 
   backend = new PrismaNotificationBackendFactory().create(prisma);
 });
@@ -126,7 +123,8 @@ describe('writing', () => {
   it('leaves the pin alone on an update that does not mention it', async () => {
     await backend.persistNotificationUpdate('1', { title: 'New title' } as any);
 
-    const data = prisma.notification.update.mock.calls[0]?.[0]?.data as Record<string, unknown>;
+    const [args] = vi.mocked(prisma.notification.update).mock.calls[0] ?? [];
+    const data = (args as { data: Record<string, unknown> }).data;
     expect(data).not.toHaveProperty('requestedTemplateVersion');
   });
 
@@ -137,7 +135,8 @@ describe('writing', () => {
       title: 'New title',
     } as any);
 
-    const data = prisma.notification.update.mock.calls[0]?.[0]?.data as Record<string, unknown>;
+    const [args] = vi.mocked(prisma.notification.update).mock.calls[0] ?? [];
+    const data = (args as { data: Record<string, unknown> }).data;
     expect(data).not.toHaveProperty('usedTemplateVersion');
   });
 
@@ -187,7 +186,9 @@ describe('writing', () => {
 describe('filtering', () => {
   async function whereFor(filter: NotificationFilter<any>) {
     await backend.filterNotifications(filter, 0, 10);
-    const call = prisma.notification.findMany.mock.calls[0]?.[0] as { where: unknown } | undefined;
+    const call = vi.mocked(prisma.notification.findMany).mock.calls[0]?.[0] as
+      | { where: unknown }
+      | undefined;
     return call?.where;
   }
 
@@ -246,9 +247,11 @@ describe('the capability report matches the behaviour', () => {
   };
 
   async function whereClauseFor(filter: NotificationFilter<any>) {
-    prisma.notification.findMany.mockClear();
+    vi.mocked(prisma.notification.findMany).mockClear();
     await backend.filterNotifications(filter, 0, 10);
-    const call = prisma.notification.findMany.mock.calls[0]?.[0] as { where: unknown } | undefined;
+    const call = vi.mocked(prisma.notification.findMany).mock.calls[0]?.[0] as
+      | { where: unknown }
+      | undefined;
     return call?.where as Record<string, unknown> | undefined;
   }
 

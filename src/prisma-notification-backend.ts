@@ -464,7 +464,19 @@ type InferTransactionIsolationLevel<TransactionRunner> =
 // cause typescript not to expand types and preserve names
 type NoExpand<T> = T extends unknown ? T : never;
 
-// Centralized attachment include shape for DRY
+/**
+ * The `include` for every notification read whose row goes back to a caller, so every method
+ * returns the same shape. The send path depends on it: `VintaSend` hands what
+ * `getPendingNotifications` returns straight to the adapter, which sends
+ * `notification.attachments` and loads nothing itself.
+ *
+ * It is read whether or not an attachment manager is set. Without one, `serializeAnyNotification`
+ * still leaves `attachments` undefined, since it cannot rebuild a `StoredAttachment`; the relation
+ * is one indexed lookup on `notificationId`, and empty for a notification with no attachment.
+ *
+ * Reads that only feed a decision (`assertTenantUnchanged`, `markAsRead`'s pre-check, the bulk
+ * actions) and `filterNotificationVersions`, which selects three columns, leave it out.
+ */
 const notificationWithAttachmentsInclude = {
   attachments: {
     include: {
@@ -1341,14 +1353,19 @@ export class PrismaNotificationBackend<
       >,
     ) => Promise<R>,
   ): Promise<R> {
-    const transactionRunner = this.prismaClient.$transaction as InteractiveTransactionRunner<
-      Config['NotificationIdType'],
-      Config['UserIdType'],
-      TransactionIsolationLevel,
-      DelegateTypes
-    >;
+    // Narrow the type only: `$transaction` must still be called on the client, because
+    // Prisma's own implementation reads `this`. Taken off the client and called bare, it throws
+    // `Cannot read properties of undefined (reading '_engineConfig')`.
+    const client = this.prismaClient as {
+      $transaction: InteractiveTransactionRunner<
+        Config['NotificationIdType'],
+        Config['UserIdType'],
+        TransactionIsolationLevel,
+        DelegateTypes
+      >;
+    };
 
-    return transactionRunner(fn);
+    return client.$transaction(fn);
   }
 
   deserializeNotification(
@@ -1395,6 +1412,7 @@ export class PrismaNotificationBackend<
 
   async getAllPendingNotifications(): Promise<AnyDatabaseNotification<Config>[]> {
     const notifications = await this.prismaClient.notification.findMany({
+      include: notificationWithAttachmentsInclude,
       where: {
         status: NotificationStatusEnum.PENDING_SEND,
         OR: [{ sendAfter: { lte: new Date() } }, { sendAfter: { equals: null } }],
@@ -1412,6 +1430,7 @@ export class PrismaNotificationBackend<
       log`Fetching pending notifications: page ${logCount(page)}, pageSize ${logCount(pageSize)}`,
     );
     const notifications = await this.prismaClient.notification.findMany({
+      include: notificationWithAttachmentsInclude,
       where: {
         status: NotificationStatusEnum.PENDING_SEND,
         OR: [{ sendAfter: { lte: new Date() } }, { sendAfter: { equals: null } }],
@@ -1426,6 +1445,7 @@ export class PrismaNotificationBackend<
 
   async getAllFutureNotifications(): Promise<AnyDatabaseNotification<Config>[]> {
     const notifications = await this.prismaClient.notification.findMany({
+      include: notificationWithAttachmentsInclude,
       where: {
         status: { not: NotificationStatusEnum.PENDING_SEND },
         sendAfter: { gt: new Date() },
@@ -1440,6 +1460,7 @@ export class PrismaNotificationBackend<
     pageSize = 100,
   ): Promise<AnyDatabaseNotification<Config>[]> {
     const notifications = await this.prismaClient.notification.findMany({
+      include: notificationWithAttachmentsInclude,
       where: {
         status: { not: NotificationStatusEnum.PENDING_SEND },
         sendAfter: { gt: new Date() },
@@ -1457,6 +1478,7 @@ export class PrismaNotificationBackend<
     >['userId'],
   ): Promise<DatabaseNotification<Config>[]> {
     const notifications = await this.prismaClient.notification.findMany({
+      include: notificationWithAttachmentsInclude,
       where: {
         userId,
         status: {
@@ -1477,6 +1499,7 @@ export class PrismaNotificationBackend<
     pageSize: number,
   ): Promise<DatabaseNotification<Config>[]> {
     const notifications = await this.prismaClient.notification.findMany({
+      include: notificationWithAttachmentsInclude,
       where: {
         userId,
         status: {
@@ -1494,7 +1517,9 @@ export class PrismaNotificationBackend<
   }
 
   async getAllNotifications(): Promise<AnyDatabaseNotification<Config>[]> {
-    const notifications = await this.prismaClient.notification.findMany({});
+    const notifications = await this.prismaClient.notification.findMany({
+      include: notificationWithAttachmentsInclude,
+    });
 
     return notifications.map((n) => this.serializeAnyNotification(n));
   }
@@ -1504,6 +1529,7 @@ export class PrismaNotificationBackend<
     pageSize: number,
   ): Promise<AnyDatabaseNotification<Config>[]> {
     const notifications = await this.prismaClient.notification.findMany({
+      include: notificationWithAttachmentsInclude,
       skip: page * pageSize,
       take: pageSize,
     });
@@ -1535,6 +1561,7 @@ export class PrismaNotificationBackend<
   ): Promise<DatabaseNotification<Config>> {
     await this.assertTenantUnchanged(notificationId, notification);
     const updated = await this.prismaClient.notification.update({
+      include: notificationWithAttachmentsInclude,
       where: {
         id: notificationId,
       },
@@ -1684,6 +1711,7 @@ export class PrismaNotificationBackend<
   ): Promise<DatabaseOneOffNotification<Config>> {
     await this.assertTenantUnchanged(notificationId as Config['NotificationIdType'], notification);
     const updated = await this.prismaClient.notification.update({
+      include: notificationWithAttachmentsInclude,
       where: { id: notificationId as Config['NotificationIdType'] },
       data: {
         ...this.buildOneOffInputUpdateData(notification),
@@ -1701,6 +1729,7 @@ export class PrismaNotificationBackend<
     _forUpdate: boolean,
   ): Promise<DatabaseOneOffNotification<Config> | null> {
     const notification = await this.prismaClient.notification.findUnique({
+      include: notificationWithAttachmentsInclude,
       where: {
         id: notificationId as Config['NotificationIdType'],
       },
@@ -1715,6 +1744,7 @@ export class PrismaNotificationBackend<
 
   async getAllOneOffNotifications(): Promise<DatabaseOneOffNotification<Config>[]> {
     const notifications = await this.prismaClient.notification.findMany({
+      include: notificationWithAttachmentsInclude,
       where: {
         userId: null,
         emailOrPhone: { not: null },
@@ -1729,6 +1759,7 @@ export class PrismaNotificationBackend<
     pageSize: number,
   ): Promise<DatabaseOneOffNotification<Config>[]> {
     const notifications = await this.prismaClient.notification.findMany({
+      include: notificationWithAttachmentsInclude,
       where: {
         userId: null,
         emailOrPhone: { not: null },
@@ -1752,6 +1783,7 @@ export class PrismaNotificationBackend<
 
     try {
       updated = await this.prismaClient.notification.update({
+        include: notificationWithAttachmentsInclude,
         where: this.buildStatusWhere(notificationId, {
           checkStatus: checkIsPending ? NotificationStatusEnum.PENDING_SEND : undefined,
         }),
@@ -1767,6 +1799,7 @@ export class PrismaNotificationBackend<
       }
 
       const existing = await this.prismaClient.notification.findUnique({
+        include: notificationWithAttachmentsInclude,
         where: { id: notificationId as Config['NotificationIdType'] },
       });
 
@@ -1796,6 +1829,7 @@ export class PrismaNotificationBackend<
 
     try {
       updated = await this.prismaClient.notification.update({
+        include: notificationWithAttachmentsInclude,
         where: this.buildStatusWhere(notificationId, {
           checkStatus: checkIsPending ? NotificationStatusEnum.PENDING_SEND : undefined,
         }),
@@ -1811,6 +1845,7 @@ export class PrismaNotificationBackend<
       }
 
       const existing = await this.prismaClient.notification.findUnique({
+        include: notificationWithAttachmentsInclude,
         where: { id: notificationId as Config['NotificationIdType'] },
       });
 
@@ -1850,6 +1885,7 @@ export class PrismaNotificationBackend<
     }
 
     const updated = await this.prismaClient.notification.update({
+      include: notificationWithAttachmentsInclude,
       where: this.buildStatusWhere(notificationId, {
         checkStatus: checkIsSent ? NotificationStatusEnum.SENT : undefined,
       }),
@@ -2302,6 +2338,7 @@ export class PrismaNotificationBackend<
     >['userId'],
   ): Promise<DatabaseNotification<Config>[]> {
     const notifications = await this.prismaClient.notification.findMany({
+      include: notificationWithAttachmentsInclude,
       where: {
         userId,
         status: 'SENT',
@@ -2320,6 +2357,7 @@ export class PrismaNotificationBackend<
     pageSize: number,
   ): Promise<DatabaseNotification<Config>[]> {
     const notifications = await this.prismaClient.notification.findMany({
+      include: notificationWithAttachmentsInclude,
       where: {
         userId,
         status: 'SENT',
@@ -2542,6 +2580,7 @@ export class PrismaNotificationBackend<
   ): Promise<AnyDatabaseNotification<Config>[]> {
     const where = this.convertNotificationFilterToPrismaWhere(filter);
     const notifications = await this.prismaClient.notification.findMany({
+      include: notificationWithAttachmentsInclude,
       where,
       ...(orderBy ? { orderBy: this.convertNotificationOrderByToPrismaOrderBy(orderBy) } : {}),
       skip: page * pageSize,

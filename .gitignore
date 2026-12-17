@@ -41,3 +41,6 @@ dist/**/*
 yarn.lock
 
 .vscode
+
+# Prisma client generated for the tests (npm run prisma:generate)
+src/__tests__/generated

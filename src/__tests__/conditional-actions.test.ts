@@ -18,12 +18,9 @@ import {
 } from 'vintasend';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { PrismaNotificationBackendFactory } from '../index';
-import type {
-  NotificationPrismaClientInterface,
-  PrismaNotificationBackend,
-} from '../prisma-notification-backend';
-import { NotificationStatusEnum, NotificationTypeEnum } from '../prisma-notification-backend';
+import { PrismaNotificationBackendFactory } from '../index.js';
+import { NotificationStatusEnum, NotificationTypeEnum } from '../prisma-notification-backend.js';
+import type { MockBackend, MockPrismaClient } from './support/mock-client.js';
 
 type Row = Record<string, unknown> & {
   id: string;
@@ -208,7 +205,7 @@ class FakeNotifications {
 }
 
 let notifications: FakeNotifications;
-let backend: PrismaNotificationBackend<any, any>;
+let backend: MockBackend;
 let adapter: { send: ReturnType<typeof vi.fn> } & Record<string, unknown>;
 
 beforeEach(() => {
@@ -216,7 +213,7 @@ beforeEach(() => {
   const prisma = {
     $transaction: vi.fn(),
     notification: notifications,
-  } as unknown as NotificationPrismaClientInterface<string, string>;
+  } as unknown as MockPrismaClient;
   backend = new PrismaNotificationBackendFactory().create(prisma);
   adapter = {
     notificationType: 'EMAIL',
@@ -807,7 +804,7 @@ describe('version tokens copied by a replica', () => {
     const replica = new PrismaNotificationBackendFactory().create({
       $transaction: vi.fn(),
       notification: notifications,
-    } as unknown as NotificationPrismaClientInterface<string, string>);
+    } as unknown as MockPrismaClient);
     notifications.seed({ id, status: 'FAILED', notificationVersion: 'v1' });
     await replica.markAsFailed(id, false, { notificationVersion: 'v2' });
 

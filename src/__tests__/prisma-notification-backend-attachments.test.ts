@@ -4,14 +4,13 @@ import type {
   NotificationAttachment,
 } from 'vintasend';
 import { beforeEach, describe, expect, it, type Mock, type Mocked, vi } from 'vitest';
-import { PrismaNotificationBackendFactory } from '../index';
+import { PrismaNotificationBackendFactory } from '../index.js';
 import type {
-  NotificationPrismaClientInterface,
   PrismaAttachmentFileModel,
   PrismaNotificationAttachmentModel,
-  PrismaNotificationBackend,
-} from '../prisma-notification-backend';
-import { NotificationStatusEnum, NotificationTypeEnum } from '../prisma-notification-backend';
+} from '../prisma-notification-backend.js';
+import { NotificationStatusEnum, NotificationTypeEnum } from '../prisma-notification-backend.js';
+import type { MockBackend, MockPrismaClient } from './support/mock-client.js';
 
 type TestContexts = {
   testContext: {
@@ -20,9 +19,9 @@ type TestContexts = {
 };
 
 describe('PrismaNotificationBackend - Attachments', () => {
-  let mockPrismaClient: Mocked<NotificationPrismaClientInterface<string, string>>;
+  let mockPrismaClient: Mocked<MockPrismaClient>;
   let mockAttachmentManager: Mocked<BaseAttachmentManager>;
-  let backend: PrismaNotificationBackend<typeof mockPrismaClient, any>;
+  let backend: MockBackend<typeof mockPrismaClient>;
 
   const mockAttachmentFile: PrismaAttachmentFileModel = {
     id: 'file-123',

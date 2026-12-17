@@ -6,12 +6,9 @@ import type {
 } from 'vintasend';
 import { isLogMessage, logMessageMatching, renderLogMessage } from 'vintasend';
 import { beforeEach, describe, expect, it, type Mock, type Mocked, vi } from 'vitest';
-import { PrismaNotificationBackendFactory } from '../index';
-import type {
-  NotificationPrismaClientInterface,
-  PrismaNotificationBackend,
-} from '../prisma-notification-backend';
-import { NotificationStatusEnum, NotificationTypeEnum } from '../prisma-notification-backend';
+import { PrismaNotificationBackendFactory } from '../index.js';
+import { NotificationStatusEnum, NotificationTypeEnum } from '../prisma-notification-backend.js';
+import type { MockBackend, MockPrismaClient } from './support/mock-client.js';
 
 type TestContexts = {
   testContext: {
@@ -19,9 +16,12 @@ type TestContexts = {
   };
 };
 
+// What the backend passes as `include` on every notification read it returns.
+const notificationWithAttachmentsInclude = { attachments: { include: { attachmentFile: true } } };
+
 describe('PrismaNotificationBackend', () => {
-  let mockPrismaClient: Mocked<NotificationPrismaClientInterface<string, string>>;
-  let backend: PrismaNotificationBackend<typeof mockPrismaClient, any>;
+  let mockPrismaClient: Mocked<MockPrismaClient>;
+  let backend: MockBackend<typeof mockPrismaClient>;
 
   beforeEach(() => {
     mockPrismaClient = {
@@ -85,6 +85,7 @@ describe('PrismaNotificationBackend', () => {
       const result = await backend.getAllPendingNotifications();
 
       expect(mockPrismaClient.notification.findMany).toHaveBeenCalledWith({
+        include: notificationWithAttachmentsInclude,
         where: {
           status: NotificationStatusEnum.PENDING_SEND,
           OR: [{ sendAfter: { lte: expect.any(Date) } }, { sendAfter: { equals: null } }],
@@ -230,6 +231,7 @@ describe('PrismaNotificationBackend', () => {
       const result: AnyDatabaseNotification<any> = await backend.markAsSent('1');
 
       expect(mockPrismaClient.notification.update).toHaveBeenCalledWith({
+        include: notificationWithAttachmentsInclude,
         where: {
           id: '1',
           status: NotificationStatusEnum.PENDING_SEND,
@@ -258,6 +260,7 @@ describe('PrismaNotificationBackend', () => {
       const result: AnyDatabaseNotification<any> = await backend.markAsSent('1', false);
 
       expect(mockPrismaClient.notification.update).toHaveBeenCalledWith({
+        include: notificationWithAttachmentsInclude,
         where: {
           id: '1',
         },
@@ -304,6 +307,7 @@ describe('PrismaNotificationBackend', () => {
       const result: AnyDatabaseNotification<any> = await backend.markAsSent('one-off-1');
 
       expect(mockPrismaClient.notification.update).toHaveBeenCalledWith({
+        include: notificationWithAttachmentsInclude,
         where: {
           id: 'one-off-1',
           status: NotificationStatusEnum.PENDING_SEND,
@@ -338,6 +342,7 @@ describe('PrismaNotificationBackend', () => {
       const result: AnyDatabaseNotification<any> = await backend.markAsSent('1', true);
 
       expect(mockPrismaClient.notification.findUnique).toHaveBeenCalledWith({
+        include: notificationWithAttachmentsInclude,
         where: { id: '1' },
       });
       expect(result.status).toBe(NotificationStatusEnum.SENT);
@@ -360,6 +365,7 @@ describe('PrismaNotificationBackend', () => {
 
       await expect(backend.markAsSent('1', true)).rejects.toEqual(updateError);
       expect(mockPrismaClient.notification.findUnique).toHaveBeenCalledWith({
+        include: notificationWithAttachmentsInclude,
         where: { id: '1' },
       });
     });
@@ -386,6 +392,7 @@ describe('PrismaNotificationBackend', () => {
         where: { id: '1' },
       });
       expect(mockPrismaClient.notification.update).toHaveBeenCalledWith({
+        include: notificationWithAttachmentsInclude,
         where: {
           id: '1',
           status: NotificationStatusEnum.SENT,
@@ -420,6 +427,7 @@ describe('PrismaNotificationBackend', () => {
         where: { id: '1' },
       });
       expect(mockPrismaClient.notification.update).toHaveBeenCalledWith({
+        include: notificationWithAttachmentsInclude,
         where: {
           id: '1',
         },
@@ -476,6 +484,7 @@ describe('PrismaNotificationBackend', () => {
       const result = await backend.filterInAppUnreadNotifications('user1', 0, 10);
 
       expect(mockPrismaClient.notification.findMany).toHaveBeenCalledWith({
+        include: notificationWithAttachmentsInclude,
         where: {
           userId: 'user1',
           status: NotificationStatusEnum.SENT,
@@ -518,6 +527,7 @@ describe('PrismaNotificationBackend', () => {
       const result = await backend.getPendingNotifications();
 
       expect(mockPrismaClient.notification.findMany).toHaveBeenCalledWith({
+        include: notificationWithAttachmentsInclude,
         where: {
           status: NotificationStatusEnum.PENDING_SEND,
           OR: [{ sendAfter: { lte: expect.any(Date) } }, { sendAfter: { equals: null } }],
@@ -539,6 +549,7 @@ describe('PrismaNotificationBackend', () => {
       const result = await backend.getPendingNotifications(2, 50);
 
       expect(mockPrismaClient.notification.findMany).toHaveBeenCalledWith({
+        include: notificationWithAttachmentsInclude,
         where: {
           status: NotificationStatusEnum.PENDING_SEND,
           OR: [{ sendAfter: { lte: expect.any(Date) } }, { sendAfter: { equals: null } }],
@@ -558,6 +569,7 @@ describe('PrismaNotificationBackend', () => {
       const result = await backend.getAllFutureNotifications();
 
       expect(mockPrismaClient.notification.findMany).toHaveBeenCalledWith({
+        include: notificationWithAttachmentsInclude,
         where: {
           status: {
             not: NotificationStatusEnum.PENDING_SEND,
@@ -585,6 +597,7 @@ describe('PrismaNotificationBackend', () => {
       const result = await backend.markAsFailed('1');
 
       expect(mockPrismaClient.notification.update).toHaveBeenCalledWith({
+        include: notificationWithAttachmentsInclude,
         where: {
           id: '1',
           status: NotificationStatusEnum.PENDING_SEND,
@@ -612,6 +625,7 @@ describe('PrismaNotificationBackend', () => {
       const result = await backend.markAsFailed('1', false);
 
       expect(mockPrismaClient.notification.update).toHaveBeenCalledWith({
+        include: notificationWithAttachmentsInclude,
         where: {
           id: '1',
         },
@@ -658,6 +672,7 @@ describe('PrismaNotificationBackend', () => {
       const result: AnyDatabaseNotification<any> = await backend.markAsFailed('one-off-2');
 
       expect(mockPrismaClient.notification.update).toHaveBeenCalledWith({
+        include: notificationWithAttachmentsInclude,
         where: {
           id: 'one-off-2',
           status: NotificationStatusEnum.PENDING_SEND,
@@ -866,6 +881,7 @@ describe('PrismaNotificationBackend', () => {
       const result = await backend.getAllFutureNotificationsFromUser('user1');
 
       expect(mockPrismaClient.notification.findMany).toHaveBeenCalledWith({
+        include: notificationWithAttachmentsInclude,
         where: {
           userId: 'user1',
           status: {
@@ -898,6 +914,7 @@ describe('PrismaNotificationBackend', () => {
       const result = await backend.getFutureNotificationsFromUser('user1', 0, 10);
 
       expect(mockPrismaClient.notification.findMany).toHaveBeenCalledWith({
+        include: notificationWithAttachmentsInclude,
         where: {
           userId: 'user1',
           status: {
@@ -933,6 +950,7 @@ describe('PrismaNotificationBackend', () => {
       const result = await backend.persistNotificationUpdate('1', updateData);
 
       expect(mockPrismaClient.notification.update).toHaveBeenCalledWith({
+        include: notificationWithAttachmentsInclude,
         where: { id: '1' },
         data: expect.objectContaining({
           title: 'Updated Title',
@@ -958,6 +976,7 @@ describe('PrismaNotificationBackend', () => {
       const result = await backend.persistNotificationUpdate('1', updateData);
 
       expect(mockPrismaClient.notification.update).toHaveBeenCalledWith({
+        include: notificationWithAttachmentsInclude,
         where: { id: '1' },
         data: expect.objectContaining({
           title: 'Updated Title',
@@ -1025,6 +1044,7 @@ describe('PrismaNotificationBackend', () => {
       const result = await backend.filterAllInAppUnreadNotifications('user1');
 
       expect(mockPrismaClient.notification.findMany).toHaveBeenCalledWith({
+        include: notificationWithAttachmentsInclude,
         where: {
           userId: 'user1',
           status: NotificationStatusEnum.SENT,
@@ -1070,6 +1090,8 @@ describe('PrismaNotificationBackend', () => {
         contextUsed: { generatedValue: 'test' },
         extraParams: { param1: 'value1', param2: true, param3: 42 },
         notificationVersion: 'stored-token',
+        requestedTemplateVersion: null,
+        usedTemplateVersion: null,
       };
 
       const result = backend.serializeNotification(fullNotification);
@@ -1092,6 +1114,8 @@ describe('PrismaNotificationBackend', () => {
         gitCommitSha: fullNotification.gitCommitSha,
         sentAt: fullNotification.sentAt,
         readAt: fullNotification.readAt,
+        requestedTemplateVersion: fullNotification.requestedTemplateVersion,
+        usedTemplateVersion: fullNotification.usedTemplateVersion,
         notificationVersion: 'stored-token',
         createdAt: fullNotification.createdAt,
         updatedAt: fullNotification.updatedAt,
@@ -1105,6 +1129,9 @@ describe('PrismaNotificationBackend', () => {
         emailOrPhone: 'oneoff@example.com',
         firstName: null,
         lastName: null,
+        requestedTemplateVersion: null,
+        usedTemplateVersion: null,
+        notificationVersion: null,
       };
 
       const serialized = backend.serializeNotification(oneOffNotification);
@@ -1124,6 +1151,9 @@ describe('PrismaNotificationBackend', () => {
         emailOrPhone: 'oneoff@example.com',
         firstName: 'John',
         lastName: 'Doe',
+        requestedTemplateVersion: null,
+        usedTemplateVersion: null,
+        notificationVersion: null,
       };
 
       const serialized = backend.serializeNotification(oneOffNotification);
@@ -1141,6 +1171,9 @@ describe('PrismaNotificationBackend', () => {
         ...mockNotification,
         userId: null,
         emailOrPhone: null,
+        requestedTemplateVersion: null,
+        usedTemplateVersion: null,
+        notificationVersion: null,
       };
 
       expect(() => backend.serializeNotification(invalidNotification)).toThrow(
@@ -1155,6 +1188,9 @@ describe('PrismaNotificationBackend', () => {
         emailOrPhone: '',
         firstName: 'Jane',
         lastName: 'Smith',
+        requestedTemplateVersion: null,
+        usedTemplateVersion: null,
+        notificationVersion: null,
       };
 
       const serialized = backend.serializeNotification(oneOffNotification);
@@ -1176,6 +1212,9 @@ describe('PrismaNotificationBackend', () => {
         lastName: null,
         contextUsed: null,
         extraParams: null,
+        requestedTemplateVersion: null,
+        usedTemplateVersion: null,
+        notificationVersion: null,
       };
 
       const result = backend.serializeNotification(nullFieldsNotification);
@@ -1191,6 +1230,9 @@ describe('PrismaNotificationBackend', () => {
         firstName: null,
         lastName: null,
         contextParameters: {},
+        requestedTemplateVersion: null,
+        usedTemplateVersion: null,
+        notificationVersion: null,
       };
 
       const result = backend.serializeNotification(notificationWithEmptyContext);
@@ -1209,6 +1251,9 @@ describe('PrismaNotificationBackend', () => {
           param2: 123,
           param3: true,
         },
+        requestedTemplateVersion: null,
+        usedTemplateVersion: null,
+        notificationVersion: null,
       };
 
       const result = backend.serializeNotification(notificationWithComplexContext);
@@ -1365,6 +1410,7 @@ describe('PrismaNotificationBackend', () => {
       const result = await backend.getFutureNotifications();
 
       expect(mockPrismaClient.notification.findMany).toHaveBeenCalledWith({
+        include: notificationWithAttachmentsInclude,
         where: {
           status: {
             not: NotificationStatusEnum.PENDING_SEND,
@@ -1388,6 +1434,7 @@ describe('PrismaNotificationBackend', () => {
       const result = await backend.getFutureNotifications(3, 25);
 
       expect(mockPrismaClient.notification.findMany).toHaveBeenCalledWith({
+        include: notificationWithAttachmentsInclude,
         where: {
           status: {
             not: NotificationStatusEnum.PENDING_SEND,
@@ -1409,6 +1456,7 @@ describe('PrismaNotificationBackend', () => {
       const result = await backend.getFutureNotifications();
 
       expect(mockPrismaClient.notification.findMany).toHaveBeenCalledWith({
+        include: notificationWithAttachmentsInclude,
         where: {
           status: {
             not: NotificationStatusEnum.PENDING_SEND,
@@ -1438,6 +1486,7 @@ describe('PrismaNotificationBackend', () => {
       const result = await backend.filterNotifications(filter, 2, 10);
 
       expect(mockPrismaClient.notification.findMany).toHaveBeenCalledWith({
+        include: notificationWithAttachmentsInclude,
         where: {
           status: NotificationStatusEnum.PENDING_SEND,
           userId: 'user1',
@@ -1502,6 +1551,7 @@ describe('PrismaNotificationBackend', () => {
       await backend.filterNotifications(filter, 0, 50);
 
       expect(mockPrismaClient.notification.findMany).toHaveBeenCalledWith({
+        include: notificationWithAttachmentsInclude,
         where: {
           AND: [
             {
@@ -1592,6 +1642,7 @@ describe('PrismaNotificationBackend', () => {
       );
 
       expect(findManyMock).toHaveBeenCalledWith({
+        include: notificationWithAttachmentsInclude,
         where: {
           bodyTemplate: {
             startsWith: 'welcome-',
@@ -1616,6 +1667,7 @@ describe('PrismaNotificationBackend', () => {
       );
 
       expect(findManyMock).toHaveBeenCalledWith({
+        include: notificationWithAttachmentsInclude,
         where: {
           subjectTemplate: {
             endsWith: '-suffix',
@@ -1640,6 +1692,7 @@ describe('PrismaNotificationBackend', () => {
       );
 
       expect(findManyMock).toHaveBeenCalledWith({
+        include: notificationWithAttachmentsInclude,
         where: {
           contextName: {
             contains: 'core',
@@ -1664,6 +1717,7 @@ describe('PrismaNotificationBackend', () => {
       );
 
       expect(findManyMock).toHaveBeenCalledWith({
+        include: notificationWithAttachmentsInclude,
         where: {
           bodyTemplate: {
             equals: 'template-v1',
@@ -1688,6 +1742,7 @@ describe('PrismaNotificationBackend', () => {
       );
 
       expect(findManyMock).toHaveBeenCalledWith({
+        include: notificationWithAttachmentsInclude,
         where: {
           bodyTemplate: {
             startsWith: 'Welcome-',
@@ -1712,6 +1767,7 @@ describe('PrismaNotificationBackend', () => {
       );
 
       expect(findManyMock).toHaveBeenCalledWith({
+        include: notificationWithAttachmentsInclude,
         where: {
           bodyTemplate: 'template-v1',
         },
@@ -1740,6 +1796,7 @@ describe('PrismaNotificationBackend', () => {
         await backend.filterNotifications({}, 1, 10, orderBy);
 
         expect(findManyMock).toHaveBeenCalledWith({
+          include: notificationWithAttachmentsInclude,
           where: {},
           orderBy: {
             [orderBy.field]: orderBy.direction,
@@ -1768,6 +1825,7 @@ describe('PrismaNotificationBackend', () => {
       await backend.persistNotificationUpdate('1', updateData);
 
       expect(mockPrismaClient.notification.update).toHaveBeenCalledWith({
+        include: notificationWithAttachmentsInclude,
         where: { id: '1' },
         data: expect.objectContaining({
           gitCommitSha: updateData.gitCommitSha,
@@ -1792,6 +1850,7 @@ describe('PrismaNotificationBackend', () => {
       const result = await backend.persistNotificationUpdate('1', updateData);
 
       expect(mockPrismaClient.notification.update).toHaveBeenCalledWith({
+        include: notificationWithAttachmentsInclude,
         where: { id: '1' },
         data: expect.not.objectContaining({
           contextParameters: expect.anything(),
@@ -1819,6 +1878,7 @@ describe('PrismaNotificationBackend', () => {
       const result = await backend.persistNotificationUpdate('1', updateData);
 
       expect(mockPrismaClient.notification.update).toHaveBeenCalledWith({
+        include: notificationWithAttachmentsInclude,
         where: { id: '1' },
         data: expect.objectContaining({
           contextParameters: {
@@ -2269,6 +2329,7 @@ describe('PrismaNotificationBackend', () => {
         const result = await backend.persistOneOffNotificationUpdate('1', updateData);
 
         expect(mockPrismaClient.notification.update).toHaveBeenCalledWith({
+          include: notificationWithAttachmentsInclude,
           where: { id: '1' },
           data: expect.objectContaining({
             emailOrPhone: 'updated@example.com',
@@ -2317,6 +2378,7 @@ describe('PrismaNotificationBackend', () => {
         const result = await backend.persistOneOffNotificationUpdate('1', updateData);
 
         expect(mockPrismaClient.notification.update).toHaveBeenCalledWith({
+          include: notificationWithAttachmentsInclude,
           where: { id: '1' },
           data: {
             title: '',
@@ -2361,6 +2423,7 @@ describe('PrismaNotificationBackend', () => {
         const result = await backend.getOneOffNotification('1', false);
 
         expect(mockPrismaClient.notification.findUnique).toHaveBeenCalledWith({
+          include: notificationWithAttachmentsInclude,
           where: { id: '1' },
         });
         expect(result).toMatchObject({
@@ -2422,6 +2485,7 @@ describe('PrismaNotificationBackend', () => {
         const result = await backend.getAllOneOffNotifications();
 
         expect(mockPrismaClient.notification.findMany).toHaveBeenCalledWith({
+          include: notificationWithAttachmentsInclude,
           where: {
             userId: null,
             emailOrPhone: { not: null },
@@ -2466,6 +2530,7 @@ describe('PrismaNotificationBackend', () => {
         const result = await backend.getOneOffNotifications(0, 10);
 
         expect(mockPrismaClient.notification.findMany).toHaveBeenCalledWith({
+          include: notificationWithAttachmentsInclude,
           where: {
             userId: null,
             emailOrPhone: { not: null },

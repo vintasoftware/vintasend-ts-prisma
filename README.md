@@ -10,16 +10,22 @@ This package stores and updates notifications using your app's generated Prisma 
 npm install vintasend-prisma
 ```
 
-You also need your own Prisma setup in the consuming app (`@prisma/client` + generated client).
+You also need your own Prisma 7 setup in the consuming app: `prisma`, `@prisma/client`, a driver
+adapter such as `@prisma/adapter-pg`, and a client generated from a schema with the models in
+[`schema.prisma.example`](schema.prisma.example). Copy them into your schema, keeping the model,
+field and relation names.
 
 ## Quick start
 
 ```ts
-import { PrismaClient } from '@prisma/client';
-import type { Notification, User } from '@prisma/client';
+import { PrismaPg } from '@prisma/adapter-pg';
+import { PrismaClient } from './generated/prisma/client.js';
+import type { Notification, User } from './generated/prisma/client.js';
 import { PrismaNotificationBackendFactory } from 'vintasend-prisma';
 
-const prisma = new PrismaClient();
+const prisma = new PrismaClient({
+	adapter: new PrismaPg({ connectionString: process.env.DATABASE_URL }),
+});
 
 type NotificationTypeConfig = {
 	ContextMap: {
@@ -57,6 +63,23 @@ const backend = new PrismaNotificationBackendFactory<NotificationTypeConfig>().c
 ```
 
 If no attachment manager is provided, attachment-specific operations throw when called.
+
+Notifications come back with their `attachments` from every method that returns them, so the ones
+`getPendingNotifications` hands to the send path carry their files. Without an attachment manager,
+`attachments` is left undefined.
+
+The models are `AttachmentFile` and `NotificationAttachment` in
+[`schema.prisma.example`](schema.prisma.example). `AttachmentFile.storageIdentifiers` holds what
+the attachment manager needs to find a file again. Copies of the example from before 1.0.2 named it
+`storageMetadata`, which the backend cannot write, so storing a new file fails. To keep that
+column and its data, map the field onto it instead of renaming anything:
+
+```prisma
+model AttachmentFile {
+  // ...
+  storageIdentifiers Json @map("storageMetadata")
+}
+```
 
 ## Common operations
 
