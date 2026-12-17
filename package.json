@@ -1,6 +1,6 @@
 {
   "name": "vintasend-prisma",
-  "version": "1.0.1",
+  "version": "1.0.2",
   "repository": {
     "type": "git",
     "url": "git+https://github.com/vintasoftware/vintasend-ts-prisma.git"
@@ -31,7 +31,7 @@
   "dependencies": {
     "@prisma/client": "^7.10.1",
     "prisma": "^7.10.1",
-    "vintasend": "1.0.1"
+    "vintasend": "1.0.2"
   },
   "devDependencies": {
     "@biomejs/biome": "^2.6.4",
